@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SOP — Teams + AWS Lambda EC2 Control</title>
+  <style>
+    :root {
+      --primary: #5865F2;
+      --aws-orange: #FF9900;
+      --teams-purple: #6264A7;
+      --success: #2ECC71;
+      --danger: #E74C3C;
+      --warning: #F39C12;
+      --bg: #0F1117;
+      --surface: #1A1D27;
+      --surface2: #22263A;
+      --border: #2E3350;
+      --text: #E8EAF6;
+      --muted: #8B90A8;
+      --code-bg: #0D1117;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    /* ─── HERO ─────────────────────────────────────────── */
+    .hero {
+      background: linear-gradient(135deg, #1a1d27 0%, #0d1117 50%, #1a1427 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 48px 40px 36px;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: radial-gradient(ellipse at 20% 50%, rgba(98,100,167,.15) 0%, transparent 60%),
+                  radial-gradient(ellipse at 80% 20%, rgba(255,153,0,.08) 0%, transparent 50%);
+    }
+    .hero-inner { position: relative; max-width: 1100px; margin: 0 auto; }
+    .hero-badges { display: flex; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; }
+    .badge {
+      padding: 4px 12px; border-radius: 20px; font-size: 11px;
+      font-weight: 600; letter-spacing: .5px; text-transform: uppercase;
+    }
+    .badge-teams { background: rgba(98,100,167,.25); color: #9EA2D4; border: 1px solid rgba(98,100,167,.4); }
+    .badge-aws   { background: rgba(255,153,0,.15);  color: #FFC043; border: 1px solid rgba(255,153,0,.3); }
+    .badge-v     { background: rgba(46,204,113,.12); color: #4ECB71; border: 1px solid rgba(46,204,113,.25); }
+    .hero h1 { font-size: 34px; font-weight: 700; letter-spacing: -.5px; margin-bottom: 10px; }
+    .hero h1 span.hl { color: var(--aws-orange); }
+    .hero p { color: var(--muted); font-size: 15px; max-width: 620px; }
+    .hero-meta { display: flex; gap: 28px; margin-top: 22px; flex-wrap: wrap; }
+    .hero-meta span { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+    .hero-meta .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); display: inline-block; }
+    .hero-author {
+      display: inline-flex; align-items: center; gap: 8px;
+      margin-top: 18px; background: rgba(255,153,0,.08);
+      border: 1px solid rgba(255,153,0,.2); border-radius: 8px;
+      padding: 7px 14px; font-size: 12.5px; color: #FFC043;
+    }
+    .hero-author .av {
+      width: 26px; height: 26px; border-radius: 50%;
+      background: linear-gradient(135deg, #FF9900, #E67E22);
+      color: #000; font-weight: 800; font-size: 11px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* ─── LAYOUT ────────────────────────────────────────── */
+    .page { max-width: 1100px; margin: 0 auto; padding: 40px 24px 80px; }
+
+    /* ─── ARCHITECTURE FLOW ─────────────────────────────── */
+    .arch-flow {
+      display: flex; align-items: center; justify-content: center;
+      flex-wrap: wrap; gap: 0; margin: 32px 0;
+    }
+    .arch-node {
+      display: flex; flex-direction: column; align-items: center;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px 22px; min-width: 130px;
+      text-align: center; position: relative;
+    }
+    .arch-node .icon { font-size: 30px; margin-bottom: 8px; }
+    .arch-node .label { font-size: 12px; font-weight: 600; color: var(--text); }
+    .arch-node .sub   { font-size: 10px; color: var(--muted); margin-top: 3px; }
+    .arch-node.teams  { border-color: rgba(98,100,167,.5); background: rgba(98,100,167,.08); }
+    .arch-node.lambda { border-color: rgba(255,153,0,.4);  background: rgba(255,153,0,.06); }
+    .arch-node.ec2    { border-color: rgba(46,204,113,.35); background: rgba(46,204,113,.06); }
+    .arch-node.iam    { border-color: rgba(243,156,18,.35); background: rgba(243,156,18,.06); }
+    .arch-arrow {
+      display: flex; flex-direction: column; align-items: center;
+      padding: 0 6px; color: var(--muted); font-size: 11px; gap: 3px;
+    }
+    .arch-arrow .arr { font-size: 22px; color: var(--border); line-height: 1; }
+    .arch-arrow .lbl { font-size: 10px; color: var(--muted); white-space: nowrap; }
+
+    /* ─── SECTION ───────────────────────────────────────── */
+    .section { margin-bottom: 48px; }
+    .section-header {
+      display: flex; align-items: center; gap: 14px;
+      margin-bottom: 24px; padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .step-badge {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: var(--aws-orange); color: #000;
+      font-weight: 800; font-size: 15px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .step-badge.teams-color { background: var(--teams-purple); color: #fff; }
+    .step-badge.green  { background: var(--success); color: #fff; }
+    .step-badge.purple { background: #9B59B6; color: #fff; }
+    .step-badge.blue   { background: #3498DB; color: #fff; }
+    .section-header h2 { font-size: 20px; font-weight: 700; }
+    .section-header p  { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+    /* ─── CARDS ─────────────────────────────────────────── */
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 20px 24px; margin-bottom: 16px;
+    }
+    .card h3 { font-size: 14px; font-weight: 700; margin-bottom: 12px; color: #C5CBF5; }
+
+    /* ─── STEPS LIST ────────────────────────────────────── */
+    .steps { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+    .steps li {
+      display: flex; gap: 12px; align-items: flex-start;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px 16px; font-size: 13.5px;
+    }
+    .steps li .num {
+      min-width: 22px; height: 22px; border-radius: 50%;
+      background: var(--aws-orange); color: #000;
+      font-size: 11px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; margin-top: 1px;
+    }
+    .steps li .num.t { background: var(--teams-purple); color: #fff; }
+    .steps li .num.g { background: var(--success); color: #fff; }
+    .steps li strong { color: #fff; }
+    .steps li kbd {
+      background: var(--code-bg); border: 1px solid #333;
+      border-radius: 4px; padding: 1px 7px; font-size: 12px;
+      font-family: 'Consolas', monospace; color: #E6DB74;
+    }
+
+    /* ─── TABLE ─────────────────────────────────────────── */
+    .tbl-wrap { overflow-x: auto; border-radius: 10px; border: 1px solid var(--border); margin-bottom: 16px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    thead th {
+      background: var(--surface2); color: var(--muted);
+      font-size: 11px; font-weight: 600; letter-spacing: .5px;
+      text-transform: uppercase; padding: 10px 16px; text-align: left;
+    }
+    tbody tr { border-top: 1px solid var(--border); }
+    tbody tr:hover { background: rgba(255,255,255,.02); }
+    tbody td { padding: 10px 16px; }
+    tbody td:first-child { font-weight: 600; color: #C5CBF5; }
+    .tag {
+      display: inline-block; padding: 2px 8px; border-radius: 4px;
+      font-size: 11px; font-weight: 600; font-family: 'Consolas', monospace;
+    }
+    .tag-orange { background: rgba(255,153,0,.15); color: #FFC043; }
+    .tag-green  { background: rgba(46,204,113,.12); color: #4ECB71; }
+    .tag-red    { background: rgba(231,76,60,.15);  color: #FF6B6B; }
+    .tag-blue   { background: rgba(52,152,219,.15); color: #5DADE2; }
+
+    /* ─── CODE BLOCK ────────────────────────────────────── */
+    .code-wrap {
+      background: var(--code-bg); border: 1px solid #1E2436;
+      border-radius: 10px; overflow: hidden; margin: 12px 0;
+    }
+    .code-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 9px 16px; background: #161B27; border-bottom: 1px solid #1E2436;
+    }
+    .code-header span { font-size: 11px; color: var(--muted); font-family: 'Consolas', monospace; }
+    .code-dots { display: flex; gap: 6px; }
+    .code-dots i { width: 10px; height: 10px; border-radius: 50%; }
+    .d1 { background: #FF5F56; } .d2 { background: #FFBD2E; } .d3 { background: #27C93F; }
+    pre {
+      padding: 18px 20px; font-size: 12.5px; line-height: 1.7;
+      font-family: 'Consolas', 'Courier New', monospace;
+      overflow-x: auto; white-space: pre;
+    }
+    .kw  { color: #F92672; }
+    .fn  { color: #66D9EF; }
+    .str { color: #E6DB74; }
+    .cm  { color: #75715E; }
+    .num { color: #AE81FF; }
+    .var { color: #A6E22E; }
+
+    /* ─── CALLOUT ───────────────────────────────────────── */
+    .callout {
+      display: flex; gap: 12px; padding: 14px 16px;
+      border-radius: 10px; font-size: 13px; margin: 14px 0;
+    }
+    .callout-icon { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
+    .callout-warn  { background: rgba(243,156,18,.08); border: 1px solid rgba(243,156,18,.25); }
+    .callout-info  { background: rgba(52,152,219,.08);  border: 1px solid rgba(52,152,219,.25); }
+    .callout-tip   { background: rgba(46,204,113,.08);  border: 1px solid rgba(46,204,113,.25); }
+    .callout-danger{ background: rgba(231,76,60,.08);   border: 1px solid rgba(231,76,60,.25); }
+
+    /* ─── COMMAND GRID ──────────────────────────────────── */
+    .cmd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px,1fr)); gap: 14px; margin-top: 16px; }
+    .cmd-card {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 18px 20px;
+    }
+    .cmd-card .cmd-icon { font-size: 28px; margin-bottom: 10px; }
+    .cmd-card .cmd-name {
+      font-family: 'Consolas', monospace; font-size: 16px;
+      font-weight: 700; margin-bottom: 6px;
+    }
+    .cmd-card .cmd-desc { font-size: 12.5px; color: var(--muted); }
+    .cmd-card .cmd-example {
+      margin-top: 12px; background: var(--code-bg);
+      border-radius: 6px; padding: 8px 12px;
+      font-size: 12px; font-family: 'Consolas', monospace; color: #A6E22E;
+      border: 1px solid #1E2436;
+    }
+    .cmd-start { border-top: 3px solid var(--success); }
+    .cmd-stop  { border-top: 3px solid var(--danger); }
+    .cmd-status{ border-top: 3px solid var(--primary); }
+
+    /* ─── TROUBLESHOOT ──────────────────────────────────── */
+    .trouble-item {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 10px; margin-bottom: 10px; overflow: hidden;
+    }
+    .trouble-head {
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px 16px; background: rgba(255,255,255,.02);
+    }
+    .trouble-sym { font-size: 18px; }
+    .trouble-title { font-size: 13.5px; font-weight: 600; }
+    .trouble-body { padding: 12px 16px 14px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--border); }
+    .trouble-body strong { color: var(--text); }
+
+    /* ─── SECURITY GRID ─────────────────────────────────── */
+    .sec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px,1fr)); gap: 14px; }
+    .sec-item {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 16px;
+    }
+    .sec-item .sec-icon { font-size: 22px; margin-bottom: 8px; }
+    .sec-item .sec-title { font-size: 12.5px; font-weight: 700; color: #C5CBF5; margin-bottom: 6px; }
+    .sec-item .sec-desc  { font-size: 12px; color: var(--muted); }
+
+    /* ─── FOOTER ────────────────────────────────────────── */
+    .footer {
+      text-align: center; padding: 28px; border-top: 1px solid var(--border);
+      color: var(--muted); font-size: 12px;
+    }
+
+    /* ─── QUICK REF ─────────────────────────────────────── */
+    .qref {
+      background: linear-gradient(135deg, var(--surface2), #1A1F35);
+      border: 1px solid var(--border); border-radius: 14px;
+      padding: 24px 28px; display: flex; gap: 32px; flex-wrap: wrap;
+    }
+    .qref-block { flex: 1; min-width: 180px; }
+    .qref-block h4 { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin-bottom: 10px; }
+    .qref-row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,.04); }
+    .qref-row:last-child { border-bottom: none; }
+    .qref-key { color: var(--muted); }
+    .qref-val { font-family: 'Consolas', monospace; font-size: 12px; color: #A6E22E; }
+
+    @media (max-width: 640px) {
+      .hero { padding: 28px 16px 22px; }
+      .hero h1 { font-size: 22px; }
+      .arch-flow { gap: 4px; }
+      .arch-node { min-width: 90px; padding: 12px 10px; }
+      .arch-node .icon { font-size: 22px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════ HERO ═══════════════════ -->
+<div class="hero">
+  <div class="hero-inner">
+    <div class="hero-badges">
+      <span class="badge badge-teams">Microsoft Teams</span>
+      <span class="badge badge-aws">AWS Lambda</span>
+      <span class="badge badge-aws">Amazon EC2</span>
+      <span class="badge badge-v">v1.0</span>
+    </div>
+    <h1>Teams → <span class="hl">AWS Lambda</span> EC2 Control</h1>
+    <p>Standard Operating Procedure for integrating Microsoft Teams outgoing webhooks with AWS Lambda to start, stop, and monitor EC2 instances directly from a Teams channel.</p>
+    <div class="hero-meta">
+      <span><span class="dot"></span> DevOps / Cloud Team</span>
+      <span>📄 Category: Infrastructure Automation</span>
+      <span>🐍 Runtime: Python 3.12</span>
+      <span>🔐 Auth: HMAC-SHA256</span>
+    </div>
+    <div class="hero-author">
+      <div class="av">VP</div>
+      <span>Created &amp; Reviewed by <strong>Vikash Pandey</strong></span>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════ PAGE ════════════════════ -->
+<div class="page">
+
+  <!-- ── ARCHITECTURE ───────────────────────── -->
+  <div class="section">
+    <div class="section-header">
+      <div class="step-badge blue">🏗</div>
+      <div>
+        <h2>Architecture Overview</h2>
+        <p>How a Teams message flows to EC2 and back</p>
+      </div>
+    </div>
+
+    <div class="arch-flow">
+      <div class="arch-node teams">
+        <div class="icon">💬</div>
+        <div class="label">Teams Channel</div>
+        <div class="sub">User types command</div>
+      </div>
+      <div class="arch-arrow">
+        <div class="arr">→</div>
+        <div class="lbl">HMAC-signed POST</div>
+      </div>
+      <div class="arch-node teams">
+        <div class="icon">🔗</div>
+        <div class="label">Outgoing Webhook</div>
+        <div class="sub">Teams App</div>
+      </div>
+      <div class="arch-arrow">
+        <div class="arr">→</div>
+        <div class="lbl">HTTPS / Function URL</div>
+      </div>
+      <div class="arch-node lambda">
+        <div class="icon">λ</div>
+        <div class="label">Lambda Function</div>
+        <div class="sub">Verifies + routes</div>
+      </div>
+      <div class="arch-arrow">
+        <div class="arr">→</div>
+        <div class="lbl">boto3 API call</div>
+      </div>
+      <div class="arch-node ec2">
+        <div class="icon">🖥</div>
+        <div class="label">EC2 Instances</div>
+        <div class="sub">Start / Stop / Describe</div>
+      </div>
+    </div>
+
+    <div class="callout callout-info">
+      <div class="callout-icon">ℹ️</div>
+      <div>The Lambda Function URL uses <strong>auth type: NONE</strong> — Teams cannot sign AWS IAM requests. Security is enforced instead by verifying the <strong>HMAC-SHA256 signature</strong> that Teams adds to every outgoing webhook POST.</div>
+    </div>
+
+    <!-- Commands -->
+    <div class="cmd-grid">
+      <div class="cmd-card cmd-start">
+        <div class="cmd-icon">🚀</div>
+        <div class="cmd-name">start</div>
+        <div class="cmd-desc">Starts all EC2 instances that are currently in a <strong>stopped</strong> state.</div>
+        <div class="cmd-example">@EC2 Controller start</div>
+      </div>
+      <div class="cmd-card cmd-stop">
+        <div class="cmd-icon">🛑</div>
+        <div class="cmd-name">stop</div>
+        <div class="cmd-desc">Stops all EC2 instances that are currently in a <strong>running</strong> state.</div>
+        <div class="cmd-example">@EC2 Controller stop</div>
+      </div>
+      <div class="cmd-card cmd-status">
+        <div class="cmd-icon">📊</div>
+        <div class="cmd-name">status</div>
+        <div class="cmd-desc">Lists all managed instances with their current state and a colour indicator.</div>
+        <div class="cmd-example">@EC2 Controller status</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── STEP 1 — IAM ROLE ───────────────────── -->
+  <div class="section">
+    <div class="section-header">
+      <div class="step-badge" style="background:#F39C12">1</div>
+      <div>
+        <h2>Create the IAM Role for Lambda</h2>
+        <p>AWS Console → IAM → Roles</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>1.1 &nbsp;Create a new role</h3>
+      <ol class="steps">
+        <li><span class="num">1</span>Open <strong>IAM → Roles → Create role</strong></li>
+        <li><span class="num">2</span>Trusted entity: <strong>AWS service</strong> &nbsp;|&nbsp; Use case: <strong>Lambda</strong></li>
+        <li><span class="num">3</span>Skip managed policies for now → click <strong>Next</strong> through to naming</li>
+        <li><span class="num">4</span>Role name: <kbd>lambdaFunction-role-&lt;projectname&gt;</kbd> → <strong>Create role</strong></li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <h3>1.2 &nbsp;Attach the EC2 inline policy</h3>
+      <ol class="steps">
+        <li><span class="num">1</span>Open the newly created role → <strong>Add permissions → Create inline policy</strong></li>
+        <li><span class="num">2</span>Switch to the <strong>JSON</strong> editor and paste the policy below</li>
+        <li><span class="num">3</span>Policy name: <kbd>EC2-StartStop-Policy</kbd> → <strong>Create policy</strong></li>
+      </ol>
+      <div class="code-wrap" style="margin-top:14px;">
+        <div class="code-header">
+          <div class="code-dots"><i class="d1"></i><i class="d2"></i><i class="d3"></i></div>
+          <span>IAM Inline Policy — JSON</span>
+        </div>
+        <pre>{
+  <span class="str">"Version"</span>: <span class="str">"latest"</span>,
+  <span class="str">"Statement"</span>: [
+    {
+      <span class="str">"Effect"</span>: <span class="str">"Allow"</span>,
+      <span class="str">"Action"</span>: [
+        <span class="str">"ec2:DescribeInstances"</span>,
+        <span class="str">"ec2:StartInstances"</span>,
+        <span class="str">"ec2:StopInstances"</span>
+      ],
+      <span class="str">"Resource"</span>: <span class="str">"*"</span>
+    }
+  ]
+}</pre>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>1.3 &nbsp;Attach CloudWatch Logs policy</h3>
+      <ol class="steps">
+        <li><span class="num">1</span>Still inside the role → <strong>Add permissions → Attach policies</strong></li>
+        <li><span class="num">2</span>Search: <kbd>AWSLambdaBasicExecutionRole</kbd> → attach it</li>
+      </ol>
+    </div>
+  </div>
+
+  <!-- ── STEP 2 — LAMBDA ────────────────────── -->
+  <div class="section">
+    <div class="section-header">
+      <div class="step-badge">2</div>
+      <div>
+        <h2>Create the Lambda Function</h2>
+        <p>AWS Console → Lambda → Create function</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>2.1 &nbsp;Function settings</h3>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Field</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td>Function name</td><td><span class="tag tag-orange">teams-ec2-controller</span></td></tr>
+            <tr><td>Runtime</td><td>Python 3.12</td></tr>
+            <tr><td>Architecture</td><td>x86_64</td></tr>
+            <tr><td>Execution role</td><td>Use existing → <span class="tag tag-blue">lambdaFunction-role-&lt;projectname&gt;</span></td></tr>
+            <tr><td>Timeout</td><td>30 seconds (under <em>Configuration → General configuration</em>)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>2.2 &nbsp;Lambda source code</h3>
+      <p style="font-size:13px; color:var(--muted); margin-bottom:10px;">Replace placeholder instance IDs in <kbd>INSTANCE_IDS</kbd> before deploying.</p>
+      <div class="code-wrap">
+        <div class="code-header">
+          <div class="code-dots"><i class="d1"></i><i class="d2"></i><i class="d3"></i></div>
+          <span>lambda_function.py — Python 3.12</span>
+        </div>
+        <pre><span class="kw">import</span> base64, hashlib, hmac, json, os, re
+<span class="kw">import</span> boto3
+
+ec2 = boto3.<span class="fn">client</span>(<span class="str">"ec2"</span>)
+
+<span class="cm"># ── Replace with your real EC2 instance IDs ──────────────────</span>
+<span class="var">INSTANCE_IDS</span> = [
+    <span class="str">"i-xxxxxxxxxxxxxxxxx"</span>,
+    <span class="str">"i-xxxxxxxxxxxxxxxxx"</span>,
+    <span class="cm"># add more...</span>
+]
+<span class="cm"># ─────────────────────────────────────────────────────────────</span>
+
+<span class="var">TEAMS_SECURITY_TOKEN</span> = os.environ[<span class="str">"TEAMS_SECURITY_TOKEN"</span>]
+
+<span class="var">STATE_EMOJI</span> = {
+    <span class="str">"running"</span>: <span class="str">"🟢"</span>, <span class="str">"stopped"</span>: <span class="str">"🔴"</span>,
+    <span class="str">"pending"</span>: <span class="str">"🟡"</span>, <span class="str">"stopping"</span>: <span class="str">"🟠"</span>,
+}
+
+
+<span class="kw">def</span> <span class="fn">verify_teams_signature</span>(event):
+    auth_header = (event.<span class="fn">get</span>(<span class="str">"headers"</span>) <span class="kw">or</span> {}).<span class="fn">get</span>(<span class="str">"authorization"</span>, <span class="str">""</span>)
+    <span class="kw">if not</span> auth_header.<span class="fn">startswith</span>(<span class="str">"HMAC "</span>):
+        <span class="kw">return False</span>
+    received_sig = auth_header[<span class="fn">len</span>(<span class="str">"HMAC "</span>):]
+    body = event.<span class="fn">get</span>(<span class="str">"body"</span>, <span class="str">""</span>)
+    raw_body = base64.<span class="fn">b64decode</span>(body) <span class="kw">if</span> event.<span class="fn">get</span>(<span class="str">"isBase64Encoded"</span>) <span class="kw">else</span> body.<span class="fn">encode</span>(<span class="str">"utf-8"</span>)
+    key = base64.<span class="fn">b64decode</span>(TEAMS_SECURITY_TOKEN)
+    expected = base64.<span class="fn">b64encode</span>(
+        hmac.<span class="fn">new</span>(key, raw_body, hashlib.sha256).<span class="fn">digest</span>()
+    ).<span class="fn">decode</span>(<span class="str">"utf-8"</span>)
+    <span class="kw">return</span> hmac.<span class="fn">compare_digest</span>(received_sig, expected)
+
+
+<span class="kw">def</span> <span class="fn">get_instances</span>():
+    resp = ec2.<span class="fn">describe_instances</span>(InstanceIds=INSTANCE_IDS)
+    instances = []
+    <span class="kw">for</span> r <span class="kw">in</span> resp[<span class="str">"Reservations"</span>]:
+        <span class="kw">for</span> i <span class="kw">in</span> r[<span class="str">"Instances"</span>]:
+            tags = {t[<span class="str">"Key"</span>]: t[<span class="str">"Value"</span>] <span class="kw">for</span> t <span class="kw">in</span> i.<span class="fn">get</span>(<span class="str">"Tags"</span>, [])}
+            instances.<span class="fn">append</span>({
+                <span class="str">"id"</span>: i[<span class="str">"InstanceId"</span>],
+                <span class="str">"name"</span>: tags.<span class="fn">get</span>(<span class="str">"Name"</span>, i[<span class="str">"InstanceId"</span>]),
+                <span class="str">"state"</span>: i[<span class="str">"State"</span>][<span class="str">"Name"</span>],
+            })
+    <span class="kw">return</span> instances
+
+
+<span class="kw">def</span> <span class="fn">names</span>(instances):
+    <span class="kw">return</span> <span class="str">", "</span>.<span class="fn">join</span>(<span class="fn">f</span><span class="str">"**{i['name']}** (`{i['id']}`)"</span> <span class="kw">for</span> i <span class="kw">in</span> instances)
+
+
+<span class="kw">def</span> <span class="fn">teams_reply</span>(text):
+    <span class="kw">return</span> {
+        <span class="str">"statusCode"</span>: <span class="num">200</span>,
+        <span class="str">"headers"</span>: {<span class="str">"Content-Type"</span>: <span class="str">"application/json"</span>},
+        <span class="str">"body"</span>: json.<span class="fn">dumps</span>({<span class="str">"type"</span>: <span class="str">"message"</span>, <span class="str">"text"</span>: text}),
+    }
+
+
+<span class="kw">def</span> <span class="fn">lambda_handler</span>(event, context):
+    <span class="kw">if not</span> <span class="fn">verify_teams_signature</span>(event):
+        <span class="kw">return</span> {<span class="str">"statusCode"</span>: <span class="num">401</span>, <span class="str">"body"</span>: <span class="str">"Invalid signature"</span>}
+
+    body = event.<span class="fn">get</span>(<span class="str">"body"</span>, <span class="str">""</span>)
+    <span class="kw">if</span> event.<span class="fn">get</span>(<span class="str">"isBase64Encoded"</span>):
+        body = base64.<span class="fn">b64decode</span>(body).<span class="fn">decode</span>(<span class="str">"utf-8"</span>)
+    payload = json.<span class="fn">loads</span>(body)
+
+    text = re.<span class="fn">sub</span>(<span class="str">r"&lt;[^&gt;]+&gt;"</span>, <span class="str">""</span>, payload.<span class="fn">get</span>(<span class="str">"text"</span>, <span class="str">""</span>)).<span class="fn">strip</span>().<span class="fn">lower</span>()
+    user = payload.<span class="fn">get</span>(<span class="str">"from"</span>, {}).<span class="fn">get</span>(<span class="str">"name"</span>, <span class="str">"someone"</span>)
+    instances = <span class="fn">get_instances</span>()
+
+    <span class="kw">if</span> <span class="str">"start"</span> <span class="kw">in</span> text:
+        to_start = [i <span class="kw">for</span> i <span class="kw">in</span> instances <span class="kw">if</span> i[<span class="str">"state"</span>] == <span class="str">"stopped"</span>]
+        <span class="kw">if not</span> to_start: <span class="kw">return</span> <span class="fn">teams_reply</span>(<span class="str">"✅ All servers are already running."</span>)
+        ec2.<span class="fn">start_instances</span>(InstanceIds=[i[<span class="str">"id"</span>] <span class="kw">for</span> i <span class="kw">in</span> to_start])
+        <span class="kw">return</span> <span class="fn">teams_reply</span>(<span class="fn">f</span><span class="str">"🚀 Starting {len(to_start)} server(s): {names(to_start)}\n\n_Requested by {user}_"</span>)
+
+    <span class="kw">if</span> <span class="str">"stop"</span> <span class="kw">in</span> text:
+        to_stop = [i <span class="kw">for</span> i <span class="kw">in</span> instances <span class="kw">if</span> i[<span class="str">"state"</span>] == <span class="str">"running"</span>]
+        <span class="kw">if not</span> to_stop: <span class="kw">return</span> <span class="fn">teams_reply</span>(<span class="str">"✅ All servers are already stopped."</span>)
+        ec2.<span class="fn">stop_instances</span>(InstanceIds=[i[<span class="str">"id"</span>] <span class="kw">for</span> i <span class="kw">in</span> to_stop])
+        <span class="kw">return</span> <span class="fn">teams_reply</span>(<span class="fn">f</span><span class="str">"🛑 Stopping {len(to_stop)} server(s): {names(to_stop)}\n\n_Requested by {user}_"</span>)
+
+    <span class="kw">if</span> <span class="str">"status"</span> <span class="kw">in</span> text:
+        lines = [
+            <span class="fn">f</span><span class="str">"- {STATE_EMOJI.get(i['state'],'⚪')} **{i['name']}** (`{i['id']}`) — {i['state']}"</span>
+            <span class="kw">for</span> i <span class="kw">in</span> instances
+        ]
+        <span class="kw">return</span> <span class="fn">teams_reply</span>(<span class="str">"📊 Server status:\n"</span> + <span class="str">"\n"</span>.<span class="fn">join</span>(lines))
+
+    <span class="kw">return</span> <span class="fn">teams_reply</span>(<span class="str">"❓ I understand: **start**, **stop**, or **status**."</span>)</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── STEP 3 — FUNCTION URL ──────────────── -->
+  <div class="section">
+    <div class="section-header">
+      <div class="step-badge">3</div>
+      <div>
+        <h2>Create the Lambda Function URL</h2>
+        <p>This is the public HTTPS endpoint Teams will POST to</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <ol class="steps">
+        <li><span class="num">1</span>Lambda function → <strong>Configuration</strong> tab → <strong>Function URL</strong> → <strong>Create function URL</strong></li>
+        <li><span class="num">2</span>Auth type: <span class="tag tag-green">NONE</span> &nbsp;(Teams uses HMAC — no AWS IAM signing)</li>
+        <li><span class="num">3</span>Click <strong>Save</strong></li>
+        <li><span class="num">4</span>Copy the generated URL — format: <kbd>https://xxxx.lambda-url.&lt;region&gt;.on.aws/</kbd></li>
+      </ol>
+      <div class="callout callout-warn" style="margin-top:14px;">
+        <div class="callout-icon">⚠️</div>
+        <div><strong>Keep this URL ready.</strong> You will paste it as the Callback URL when creating the Teams outgoing webhook in the next step.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── STEP 4 — TEAMS WEBHOOK ─────────────── -->
+  <div class="section">
+    <div class="section-header">
+      <div class="step-badge teams-color">4</div>
+      <div>
+        <h2>Create the Teams Outgoing Webhook</h2>
+        <p>Microsoft Teams → Channel → Apps tab</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <ol class="steps">
+        <li><span class="num t">1</span>Open Microsoft Teams and navigate to the <strong>target channel</strong></li>
+        <li><span class="num t">2</span>Click the <strong>three-dot menu (···)</strong> next to the channel name → <strong>Manage channel</strong></li>
+        <li><span class="num t">3</span>Click the <strong>Apps</strong> tab at the top of the settings page</li>
+        <li><span class="num t">4</span>Click <strong>"Create an outgoing webhook"</strong></li>
+        <li><span class="num t">5</span>Fill in the form (see table below) → click <strong>Create</strong></li>
+      </ol>
+      <div class="tbl-wrap" style="margin-top:16px;">
+        <table>
+          <thead><tr><th>Field</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td>Name</td><td><span class="tag tag-blue">EC2 Controller</span></td></tr>
+            <tr><td>Callback URL</td><td>Paste the Lambda Function URL from Step 3</td></tr>
+            <tr><td>Description</td><td>Start, stop, and check status of EC2 servers</td></tr>
+            <tr><td>Picture</td><td>Optional — upload a custom icon</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="callout callout-danger">
+      <div class="callout-icon">🔑</div>
+      <div><strong>Copy the Security Token immediately after creation.</strong> Teams shows it only once. It is a Base64-encoded HMAC key you will paste into Lambda in the next step.</div>
+    </div>
+  </div>
+
+  <!-- ── STEP 5 — ENV VAR ───────────────────── -->
+  <div class="section">
+    <div class="section-header">
+      <div class="step-badge green">5</div>
+      <div>
+        <h2>Wire the Security Token into Lambda</h2>
+        <p>AWS Console → Lambda → Configuration → Environment variables</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <ol class="steps">
+        <li><span class="num g">1</span>Return to your Lambda function → <strong>Configuration → Environment variables → Edit</strong></li>
+        <li><span class="num g">2</span>Click <strong>Add environment variable</strong></li>
+        <li><span class="num g">3</span>Key: <kbd>TEAMS_SECURITY_TOKEN</kbd> &nbsp; Value: _(paste the token from Step 4)_</li>
+        <li><span class="num g">4</span>Click <strong>Save</strong></li>
+      </ol>
+      <div class="tbl-wrap" style="margin-top:14px;">
+        <table>
+          <thead><tr><th>Environment Variable</th><th>Source</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><span class="tag tag-orange">TEAMS_SECURITY_TOKEN</span></td>
+              <td>Teams outgoing webhook creation dialog</td>
+              <td>HMAC-SHA256 key used to verify all incoming requests are from Teams</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── STEP 6 — TEST ──────────────────────── -->
+  <div class="section">
+    <div class="section-header">
+      <div class="step-badge purple">6</div>
+      <div>
+        <h2>Test the Integration</h2>
+        <p>Type commands in Teams and verify EC2 state changes</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Expected responses per command</h3>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Command</th><th>Expected Teams Reply</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><kbd>@EC2 Controller status</kbd></td>
+              <td>📊 Server status:<br>- 🟢 web-server-01 (i-0abc…) — running<br>- 🔴 worker-01 (i-0def…) — stopped</td>
+            </tr>
+            <tr>
+              <td><kbd>@EC2 Controller start</kbd></td>
+              <td>🚀 Starting 1 server(s): worker-01 (i-0def…) <em>Requested by John Doe</em></td>
+            </tr>
+            <tr>
+              <td><kbd>@EC2 Controller stop</kbd></td>
+              <td>🛑 Stopping 1 server(s): web-server-01 (i-0abc…) <em>Requested by John Doe</em></td>
+            </tr>
+            <tr>
+              <td><kbd>@EC2 Controller anything-else</kbd></td>
+              <td>❓ I understand: <strong>start</strong>, <strong>stop</strong>, or <strong>status</strong>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout callout-tip" style="margin-top:8px;">
+        <div class="callout-icon">✅</div>
+        <div>Check <strong>CloudWatch → Log groups → /aws/lambda/teams-ec2-controller</strong> to see detailed invocation logs and diagnose any errors.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TROUBLESHOOTING ────────────────────── -->
+  <div class="section">
+    <div class="section-header">
+      <div class="step-badge" style="background:#E74C3C">🔧</div>
+      <div>
+        <h2>Troubleshooting</h2>
+        <p>Common issues and resolutions</p>
+      </div>
+    </div>
+
+    <div class="trouble-item">
+      <div class="trouble-head"><span class="trouble-sym">🔒</span><span class="trouble-title">401 Invalid signature response in Teams</span></div>
+      <div class="trouble-body"><strong>Cause:</strong> Wrong or missing <code>TEAMS_SECURITY_TOKEN</code> env var.<br><strong>Fix:</strong> Re-copy the token from Teams webhook settings and update the Lambda environment variable, then Save.</div>
+    </div>
+    <div class="trouble-item">
+      <div class="trouble-head"><span class="trouble-sym">🔇</span><span class="trouble-title">Bot doesn't respond at all</span></div>
+      <div class="trouble-body"><strong>Cause:</strong> Lambda Function URL is incorrect in the Teams webhook, or the message didn't @mention the bot.<br><strong>Fix:</strong> Verify the Function URL under Lambda → Configuration → Function URL. Always @mention the webhook name (e.g. <code>@EC2 Controller start</code>).</div>
+    </div>
+    <div class="trouble-item">
+      <div class="trouble-head"><span class="trouble-sym">🚫</span><span class="trouble-title">AccessDeniedException in CloudWatch logs</span></div>
+      <div class="trouble-body"><strong>Cause:</strong> IAM role is missing EC2 permissions.<br><strong>Fix:</strong> Verify the <code>EC2-StartStop-Policy</code> inline policy is attached to <code>lambdaFunction-role-&lt;projectname&gt;</code>.</div>
+    </div>
+    <div class="trouble-item">
+      <div class="trouble-head"><span class="trouble-sym">⏱</span><span class="trouble-title">Task timed out error in logs</span></div>
+      <div class="trouble-body"><strong>Cause:</strong> Lambda timeout is too low (default 3s).<br><strong>Fix:</strong> Set timeout to <strong>30 seconds</strong> under Configuration → General configuration.</div>
+    </div>
+    <div class="trouble-item">
+      <div class="trouble-head"><span class="trouble-sym">🆔</span><span class="trouble-title">InvalidInstanceID.NotFound error</span></div>
+      <div class="trouble-body"><strong>Cause:</strong> Placeholder instance IDs still in the code.<br><strong>Fix:</strong> Update <code>INSTANCE_IDS</code> in Lambda with real EC2 instance IDs, then Deploy.</div>
+    </div>
+  </div>
+
+  <!-- ── SECURITY ───────────────────────────── -->
+  <div class="section">
+    <div class="section-header">
+      <div class="step-badge" style="background:#9B59B6">🛡</div>
+      <div>
+        <h2>Security Controls</h2>
+        <p>What protects this integration from abuse</p>
+      </div>
+    </div>
+    <div class="sec-grid">
+      <div class="sec-item">
+        <div class="sec-icon">🔐</div>
+        <div class="sec-title">HMAC-SHA256 Verification</div>
+        <div class="sec-desc">Every request is verified against Teams' HMAC signature. Unsigned or tampered requests return 401.</div>
+      </div>
+      <div class="sec-item">
+        <div class="sec-icon">📏</div>
+        <div class="sec-title">Least Privilege IAM</div>
+        <div class="sec-desc">Role is limited to DescribeInstances, StartInstances, StopInstances only — nothing else on AWS.</div>
+      </div>
+      <div class="sec-item">
+        <div class="sec-icon">🔒</div>
+        <div class="sec-title">No Hardcoded Secrets</div>
+        <div class="sec-desc">TEAMS_SECURITY_TOKEN lives in Lambda environment variables, not in source code.</div>
+      </div>
+      <div class="sec-item">
+        <div class="sec-icon">📌</div>
+        <div class="sec-title">Channel-Scoped</div>
+        <div class="sec-desc">Outgoing webhook only responds to messages from the specific Teams channel it was created in.</div>
+      </div>
+      <div class="sec-item">
+        <div class="sec-icon">📋</div>
+        <div class="sec-title">Full Audit Trail</div>
+        <div class="sec-desc">Lambda invocations → CloudWatch Logs. EC2 API calls → AWS CloudTrail. Who ran what is always traceable.</div>
+      </div>
+      <div class="sec-item">
+        <div class="sec-icon">🔄</div>
+        <div class="sec-title">Token Rotation</div>
+        <div class="sec-desc">Recreate the Teams webhook every 90 days and update TEAMS_SECURITY_TOKEN to limit exposure window.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── QUICK REF ──────────────────────────── -->
+  <div class="section">
+    <div class="section-header">
+      <div class="step-badge blue">📋</div>
+      <div>
+        <h2>Quick Reference</h2>
+        <p>Snapshot of key config values</p>
+      </div>
+    </div>
+    <div class="qref">
+      <div class="qref-block">
+        <h4>Lambda</h4>
+        <div class="qref-row"><span class="qref-key">Function name</span><span class="qref-val">teams-ec2-controller</span></div>
+        <div class="qref-row"><span class="qref-key">Runtime</span><span class="qref-val">Python 3.12</span></div>
+        <div class="qref-row"><span class="qref-key">Timeout</span><span class="qref-val">30 seconds</span></div>
+        <div class="qref-row"><span class="qref-key">Auth type (URL)</span><span class="qref-val">NONE</span></div>
+      </div>
+      <div class="qref-block">
+        <h4>IAM Role</h4>
+        <div class="qref-row"><span class="qref-key">Role name</span><span class="qref-val">lambdaFunction-role-&lt;proj&gt;</span></div>
+        <div class="qref-row"><span class="qref-key">EC2 policy</span><span class="qref-val">EC2-StartStop-Policy</span></div>
+        <div class="qref-row"><span class="qref-key">Log policy</span><span class="qref-val">AWSLambdaBasicExecutionRole</span></div>
+      </div>
+      <div class="qref-block">
+        <h4>Teams Commands</h4>
+        <div class="qref-row"><span class="qref-key">🚀 start</span><span class="qref-val">Start stopped instances</span></div>
+        <div class="qref-row"><span class="qref-key">🛑 stop</span><span class="qref-val">Stop running instances</span></div>
+        <div class="qref-row"><span class="qref-key">📊 status</span><span class="qref-val">List all instance states</span></div>
+      </div>
+      <div class="qref-block">
+        <h4>Env Variable</h4>
+        <div class="qref-row"><span class="qref-key">Key</span><span class="qref-val">TEAMS_SECURITY_TOKEN</span></div>
+        <div class="qref-row"><span class="qref-key">Source</span><span class="qref-val">Teams webhook creation</span></div>
+        <div class="qref-row"><span class="qref-key">Format</span><span class="qref-val">Base64-encoded HMAC key</span></div>
+        <div class="qref-row"><span class="qref-key">Rotation</span><span class="qref-val">Every 90 days</span></div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /page -->
+
+<div class="footer">
+  SOP v1.0 &nbsp;·&nbsp; Teams → AWS Lambda EC2 Control &nbsp;·&nbsp; DevOps / Cloud Team &nbsp;·&nbsp; Created &amp; Reviewed by <strong style="color:#FFC043;">Vikash Pandey</strong>
+</div>
+
+</body>
+</html>
